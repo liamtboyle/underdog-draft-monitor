@@ -26,9 +26,7 @@ small{color:#666}button{margin-top:16px;padding:9px 16px;border:0;border-radius:
     <select id="format">
       <option value="">Auto-detect</option>
       <option value="eliminator">Eliminator</option>
-      <option value="weekly_winners">Weekly Winners</option>
-      <option value="sprint">Frenchie Sprint</option>
-      <option value="bbm">Best Ball Mania</option>
+      <option value="bbm">Best Ball Tournament</option>
     </select>
   </div>
 </div>
@@ -48,8 +46,6 @@ quirks); a <b>team</b> column powers the Vegas-total lookup. Leave empty to use 
   <option value="all">All formats (fallback)</option>
   <option value="bbm">Best Ball Tournament (Mania / Poodle / Puppy …)</option>
   <option value="eliminator">Eliminator</option>
-  <option value="weekly_winners">Weekly Winners</option>
-  <option value="sprint">Frenchie Sprint</option>
 </select>
 <input id="ranksFile" type="file" accept=".csv">
 <textarea id="ranks" rows="6" placeholder="firstName,lastName,adp
@@ -68,35 +64,61 @@ for updating your Underdog rankings on their site. <span id="sheetsStatus"></spa
 </div>
 <div class="row">
   <div><label style="font-weight:400;font-size:12px;margin:6px 0 2px">Best Ball tournaments</label><input class="sheeturl" data-fmt="bbm" type="url" placeholder="(optional)"></div>
-  <div><label style="font-weight:400;font-size:12px;margin:6px 0 2px">Weekly Winners</label><input class="sheeturl" data-fmt="weekly_winners" type="url" placeholder="(optional)"></div>
-  <div><label style="font-weight:400;font-size:12px;margin:6px 0 2px">Frenchie Sprint</label><input class="sheeturl" data-fmt="sprint" type="url" placeholder="(optional)"></div>
 </div>
 <div>
   <button id="refreshSheets" type="button">Pull from Sheets now</button>
   <button id="dlRanks" type="button">Download current CSV (selected format above)</button>
 </div>
 
-<label>FantasyPoints projections (projected POINTS — from the FP PDF)</label>
-<small>Columns (any case): <b>name</b> (required), <b>fpts</b>/proj/points, pos, team, bye. Upload <b>FP_projections_2026.csv</b> (generated from the FP PDF). Used for points, value & display.</small>
+<label>Projections (optional)</label>
+<small>Columns (any case): <b>name</b> (required) and <b>fpts</b>/proj/points. <b>pos</b>, <b>team</b>, <b>bye</b>,
+<b>GP</b> and <b>FPTS/G</b> are used when present. Shared across all formats. Shown next to each player —
+never used to reorder the board. A two-row header (group labels above the real column names) is handled
+automatically.</small>
 <input id="projFile" type="file" accept=".csv">
 <textarea id="proj" rows="6" placeholder="name,pos,team,bye,fpts
 Jahmyr Gibbs,RB,DET,6,314.8"></textarea>
 
 <label>Vegas implied totals</label>
-<small>Auto-pulled from firstdown.studio (Week 1 + season), refreshed when stale. Shown per player in the
-draft panel as <b>W1 x · Szn y</b>, joined by team. <span id="vegasStatus"></span></small>
+<small>Auto-pulled from firstdown.studio (Week 1 + season), refreshed when stale, joined by the <b>team</b>
+column in your CSV. The season total shows in every format; <b>Week 1 shows only in the Eliminator</b>, where a
+single week decides the round. <span id="vegasStatus"></span></small>
 <div><button id="refreshVegas" type="button">Refresh Vegas totals now</button></div>
 
-<label>Player exposures</label>
-<small>Accumulated from every draft you open with the tool running (overall + per format). Penalties kick in
-once you pass the "min drafts" sample above. <span id="expStatus"></span></small>
+<h2 style="margin:28px 0 4px;font-size:17px;border-top:1px solid #ddd;padding-top:20px">Player exposures</h2>
+<small>Every draft you open with this extension running is recorded, so exposure builds into a picture of your
+whole portfolio — overall and per format. It shows on each player as <b>F 22% · O 15%</b> (this format ·
+overall). <span id="expStatus"></span></small>
+
+<label>How exposure is counted</label>
+<small>While drafts are still running, "what % of my teams have this player" has more than one honest answer —
+a room you're 6 picks into counts fully in the denominator but has barely filled any rosters, so every number
+reads low. Pick the one you want; it changes the panel and the exported CSV, never the stored data, so you can
+switch back and forth freely.</small>
+<select id="expmode">
+  <option value="adp">When a draft has reached that player (recommended)</option>
+  <option value="complete">Only when a draft is finished</option>
+  <option value="any">Every draft with at least one pick</option>
+  <option value="slots">Draft equivalents (picks made ÷ 18)</option>
+</select>
+<small><b>Reached that player</b> — a room 5 rounds deep has seen roughly the top 60 of the board, so it counts
+toward players in that range and not deeper ones; rooms join each player's count as they fill.
+<b>Finished only</b> — exact, but ignores everything currently on the clock.
+<b>Every draft</b> — simplest, and what most tools do, but understates everything while drafts are open.
+<b>Draft equivalents</b> — one denominator for everyone, biased toward early-round players.</small>
+
 <div><button id="dlExposure" type="button">Download exposures CSV</button></div>
 
-<label style="font-weight:400;font-size:12px;margin:10px 0 2px">Import exposures CSV (moving to a new computer)</label>
-<small>Exposures live in this browser's local storage, so they don't follow you across machines. Export the CSV on
-the old machine and load it here to rebuild the portfolio. Per-player percentages come back exactly; which players
-shared a draft can't be recovered from a summary, so imported drafts are excluded from PAIR exposure until you
-draft again. Re-importing replaces the previous import and never touches drafts recorded live.
+<h2 style="margin:24px 0 4px;font-size:17px">Import exposures</h2>
+<small>Load a portfolio you already have — from a previous browser or profile, from a teammate, or from a CSV
+you keep yourself. Exposure lives in this browser's local storage, so it doesn't travel on its own.
+<b>Import first, then draft:</b> the imported portfolio becomes your starting numbers, and every new draft you
+open stacks on top of it live, so the percentages you see mid-draft already include your history.
+<br><br>
+Per-player counts come back exactly. What a per-player summary can't carry is <i>which players shared a draft</i>,
+so imported drafts are excluded from PAIR exposure until you draft on this machine again. Re-importing replaces
+the previous import and never touches drafts recorded live. If a room you'd already been drafting is in the
+imported file too, it's reconciled automatically rather than counted twice.
 <span id="impStatus"></span></small>
 <input id="expFile" type="file" accept=".csv">
 

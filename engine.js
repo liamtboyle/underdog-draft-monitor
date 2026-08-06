@@ -18,10 +18,8 @@
 
   // Display labels only — no per-format levers, because nothing here is weighted by format.
   const PROFILES = {
-    eliminator:      { label: "Eliminator",      short: "ELIM" },
-    bbm:             { label: "Best Ball Mania", short: "BBM" },
-    weekly_winners:  { label: "Weekly Winners",  short: "WW" },
-    sprint:          { label: "Frenchie Sprint", short: "SPRINT" }
+    eliminator: { label: "Eliminator",      short: "ELIM" },
+    bbm:        { label: "Best Ball Mania", short: "BBM" }
   };
 
   // How far a player must sit from the current pick before it's worth saying anything. Flat and

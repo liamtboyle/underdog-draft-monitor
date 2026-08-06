@@ -24,7 +24,7 @@ tool invented. Everything else is a label describing something observable about 
 | `likely back` | ADP says he'd survive until your next pick |
 | `RUN RB 4/10` | 4 of the room's last 10 picks were RBs |
 | `MUST-FILL TE` | roster legality will force this position soon |
-| `W1 26.5 #4 · Szn 26.1 #3` | Vegas implied team total, with rank out of 32 |
+| `W1 26.5 #4 · Szn 26.1 #3` | Vegas implied team total, with rank out of 32 (W1 in Eliminator only) |
 
 The header carries your current pick, your next slot, and how many picks until you're up.
 
@@ -64,9 +64,11 @@ without it. Optional: `id` (Underdog's player id) for an exact join instead of a
 
 See [sample-rankings.csv](sample-rankings.csv).
 
-**Projections** (optional) — a CSV with `name` and `fpts`. Displayed next to each player; never used
-to reorder anything. If the file has `FPTS/G` or a games column, that per-game rate is used as-is
-rather than dividing by 17, since most projection sets are built on a ~15-game basis.
+**Projections** (optional) — a CSV with `name` and `fpts`. `pos`, `team`, `bye`, `GP` and `FPTS/G`
+are used when present. Displayed next to each player; never used to reorder anything. If the file
+carries a per-game rate or a games count, that's used as-is rather than dividing by 17, since
+projection sets usually build season totals on a ~15-game basis. A two-row header (group labels
+sitting above the real column names) is detected and handled.
 
 **Google Sheets sync** (optional) — File → Share → Publish to web → CSV, then paste the URL. Pulled
 every 30 minutes and on demand; hot-reloads mid-draft. A configured URL overwrites pasted rankings
@@ -74,28 +76,74 @@ for that format on every pull.
 
 **Exposure cap** (optional) — default 40%. Only controls when the `MAX EXP` label appears.
 
-## Exposure across drafts
+**Formats.** Eliminator and standard best-ball tournaments (Mania, Poodle, Puppy…) are supported.
+Auto-detect recognises Eliminator by name and treats everything else as a best-ball tournament; the
+override is there when you want to force it. Vegas **Week 1** totals show in the Eliminator only —
+one week decides the round there, whereas a season-long format cares about the season number.
 
-Exposure accumulates from every draft you open with the extension running, so if you run it on all
-of them it's effectively your whole portfolio.
+## Tracking your exposure
 
-**Denominators are per player, not one portfolio total.** This matters more than it sounds. Dividing
-everyone by "rooms with any picks" is only correct once those rooms have finished — with drafts in
-flight it badly understates everything, because the numerator only counts picks already made while
-the denominator is already at full strength. A portfolio of 99 rooms where 66 average 7 picks
-deflates every exposure by ~70%, and your cap silently stops firing.
+Every draft you open with the extension running is recorded, so if you run it on all of them your
+exposure becomes a live picture of your whole portfolio. It shows on each player as
+`F 22% · O 15%` — this format, and overall.
 
-So each player is measured against the rooms that have actually had a chance to draft him: a room
-that's completed *k* rounds has seen roughly the top *k*×12 of the board, and counts toward a
-player's denominator once it reaches his board rank. Early-round players are measured against nearly
-every room, deep players against only the deep ones, and rooms enter each player's denominator as
-they fill.
+### Loading a portfolio you already have
 
-**Moving machines.** Exposure lives in `chrome.storage.local`, which is per-browser-profile and
-doesn't travel. Use **Download exposures CSV** on the old machine and **Import exposures CSV** on the
-new one. The import rebuilds synthetic drafts reproducing every player's counts. What a per-player
-summary can't carry is *which players shared a draft*, so imported rooms are flagged and skipped by
-pair exposure — that side rebuilds from rooms you draft going forward.
+Exposure lives in `chrome.storage.local`, which is per-browser-profile, so it doesn't travel on its
+own — a new browser, a new profile, or a second machine all start empty. **Import exposures** on the
+options page fixes that.
+
+The order matters: **import first, then draft.** The imported file becomes your starting numbers,
+and every draft you open afterwards stacks on top of it live — so the percentages you see mid-draft
+already include your history rather than treating today's room as your whole portfolio.
+
+What survives the round trip:
+
+- **Per-player counts, exactly** — overall and per format.
+- **Not** which players shared a draft. Co-occurrence simply isn't in a per-player summary, so
+  imported drafts are excluded from *pair* exposure until you draft on this machine again.
+
+Re-importing replaces the previous import and never touches drafts recorded live. If a room you'd
+already been drafting also appears in the imported file, it's reconciled rather than counted twice —
+a room whose first sighting already holds 5+ picks is taken to predate the import, and retires its
+imported stand-in.
+
+### How exposure is counted
+
+"What percentage of my teams have this player?" has more than one honest answer while drafts are
+still running. A room you're 6 picks into counts fully in the denominator but has barely filled any
+rosters, so every number reads low — and a cap can quietly stop firing. With 99 rooms of which 66
+average 7 picks, exposures land roughly 70% below where they'll settle.
+
+There's no single right fix, so it's a setting. It changes the panel and the exported CSV, never the
+stored data, so switching back and forth costs nothing.
+
+| mode | denominator | good for |
+|---|---|---|
+| **When a draft has reached that player** *(default)* | rooms deep enough to have seen him — a room *k* rounds in has seen ~the top *k*×12 | live drafting; stays accurate with rooms open |
+| **Only when a draft is finished** | completed rooms only, both sides | exact and easy to explain; ignores everything on the clock |
+| **Every draft with at least one pick** | all rooms with picks | simplest, what most tools do; understates while drafts are open |
+| **Draft equivalents** | total picks made ÷ 18 | one number for everyone; biased toward early-round players |
+
+Worked example, same portfolio (99 rooms: 33 finished, 66 in progress), for players you've drafted
+3–4 times each:
+
+| board rank | every draft | finished only | equivalents | reached him |
+|---|---|---|---|---|
+| 3 | 3.0% | 3.0% | 5.2% | 3.0% |
+| 90 | 4.0% | 12.1% | 6.9% | 7.3% |
+| 199 | 3.0% | 0% | 5.2% | 9.1% |
+
+An early-round player barely moves — nearly every room reached him under any rule. A deep player
+swings a lot, because most rooms never got that far.
+
+### The exported CSV
+
+`drafts`, `<format>_n` and `<format>_rooms` are always **raw counts over every room with picks**,
+whatever mode is selected — that's what the importer reads, so a portfolio survives a mode change
+intact. Only `*_pct` and `*_den` follow the selected mode, and a `mode` column records which one
+produced them. (So in "finished only" mode a player can legitimately show `drafts 3` and `0%`, if
+all three of those rooms are still in progress.)
 
 ## Notes and limits
 
@@ -107,6 +155,8 @@ pair exposure — that side rebuilds from rooms you draft going forward.
   Chrome throttles timers in tabs hidden beyond ~5 minutes.
 - **The 2026 schedule is bundled** in `schedule.js` for the playoff-stack features. It needs
   regenerating each season.
+- **Only Eliminator and standard best-ball tournaments** are supported. Other Underdog formats
+  aren't handled, and aren't worth trusting this with until someone's actually run them.
 - **Vegas totals** come from firstdown.studio, cached and refreshed when stale.
 - **Your auth token never leaves the page's own context.** `postMessage` delivers to every listener
   on the page, including third-party scripts, so the token stays inside `interceptor.js` and the

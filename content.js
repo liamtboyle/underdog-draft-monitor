@@ -50,10 +50,9 @@
   // 2026 schedule (extension/schedule.js): team(common name) -> { week -> "@Opp"/"Opp" }
   const SCHED = (window.UDDT_SCHEDULE && (window.UDDT_SCHEDULE["2026"] || Object.values(window.UDDT_SCHEDULE)[0])) || null;
   // which weeks to surface game stacks for, by format (Eliminator has no playoff-week concept here).
-  // Weekly Winners = contest weeks 1-17 only — NFL week 18 exists in the schedule but no UD best-ball
   // contest scores it (starters rest), so correlation there is worthless.
-  const poWeeks = (fmt) => fmt === "weekly_winners" ? Array.from({ length: 17 }, (_, i) => i + 1)
-    : (fmt === "bbm" || fmt === "sprint") ? [15, 16, 17] : null;
+  // Championship weeks. Eliminator is skipped entirely — it's decided long before week 15.
+  const poWeeks = (fmt) => fmt === "bbm" ? [15, 16, 17] : null;
   const teamTotals = (abbr) => {
     const canon = abbr ? TEAM_CANON[String(abbr).toLowerCase().trim()] : null;
     const v = state.vegas, r = state.vegasRank || {};
@@ -95,7 +94,7 @@
     const keys = ["uddt_settings", "uddt_projections", "uddt_exposure", "uddt_vegas",
       "uddt_rankings", "uddt_rankings_all",                                  // legacy + generic fallback
       "uddt_rankings_eliminator", "uddt_rankings_bbm",
-      "uddt_rankings_weekly_winners", "uddt_rankings_sprint"];
+    ];
     chrome.storage.local.get(keys, (r) => {
       if (r.uddt_settings) state.settings = Object.assign(state.settings, r.uddt_settings);
       if (r.uddt_projections) state.projections = r.uddt_projections;
@@ -103,8 +102,6 @@
       state.rankingsByFormat = {
         eliminator: r.uddt_rankings_eliminator || null,
         bbm: r.uddt_rankings_bbm || null,
-        weekly_winners: r.uddt_rankings_weekly_winners || null,
-        sprint: r.uddt_rankings_sprint || null
       };
       state.ranksAll = r.uddt_rankings_all || r.uddt_rankings || null;       // generic + legacy fallback
       state.vegas = r.uddt_vegas || null;                                    // {w1:{team:total}, szn:{}, updated}
@@ -235,7 +232,7 @@
       const name = ((pl.first_name || "") + " " + (pl.last_name || "")).trim();
       const nm = norm(name);
       const rk = state.rankings && (ranksById[a.player_id] || state.rankings[nm]); // join by id, else name
-      const fp = state.projections && state.projections[nm]; // FP points (display + tiebreak only)
+      const fp = state.projections && state.projections[nm]; // projected points (display only)
       // your board POSITION (rank preferred, else the adp column in your file). UD ADP is separate.
       const userRankPos = rk ? (rk.rank != null ? rk.rank : (rk.adp != null ? rk.adp : null)) : null;
       const teamAbbr = (rk && rk.team) || (fp && fp.team) || null;  // team comes from your CSV(s)
@@ -245,7 +242,7 @@
         appearanceId: a.id, playerId: a.player_id, name, pos: pl.position_name,
         teamId: a.team_id || pl.team_id, byeWeek: byes[a.team_id || pl.team_id] || null,
         adp: parseFloat(proj.adp) || null,                  // UD market ADP — availability/reach ONLY
-        proj: (fp && fp.fpts != null) ? fp.fpts : null,     // FP points only; UD projection ignored entirely
+        proj: (fp && fp.fpts != null) ? fp.fpts : null,     // your projections; UD projection ignored entirely
         posRank: proj.position_rank || "",
         userRankPos,                                        // null => not in your rankings (engine tags "no rank")
         w1Total: tot.w1, sznTotal: tot.szn, w1Rank: tot.w1Rank, sznRank: tot.sznRank,  // Vegas implied totals + rank/32
@@ -268,11 +265,9 @@
     const hay = JSON.stringify(safe).toLowerCase();
     let fmt = "bbm"; // every other standard tournament (Mania, Poodle, Puppy, Dalmatian, ...) shares the BBM structure
     if (hay.includes("eliminat")) fmt = "eliminator";
-    else if (hay.includes("weekly")) fmt = "weekly_winners";
-    else if (hay.includes("sprint") || hay.includes("frenchie")) fmt = "sprint";
     if (!state.loggedFmtHay) {
       state.loggedFmtHay = true;
-      const m = hay.match(/.{0,30}(eliminat|weekly|sprint|frenchie).{0,10}/);
+      const m = hay.match(/.{0,30}(eliminat).{0,10}/);
       console.log("[UDDT] format-detect ->", fmt, m ? "matched: …" + m[0] + "…" : "(no keyword found)");
     }
     return fmt;
@@ -366,25 +361,33 @@
   // Exposure, two lenses per player: portfolio-wide % AND this-format %. Display = max of both
   // (always shown as a chip). Penalty = max over only the sides whose own draft count >= minDrafts,
   // so neither a thin overall sample nor a 3-draft format can cap a player ("max of both", gated).
-  // Denominators are PER PLAYER, not one portfolio-wide count. Dividing every player by "rooms with
-  // any picks" is only right when rooms are finished; with drafts in flight it is badly wrong. A
-  // portfolio of 99 rooms where 66 average 6.8 picks deflates every exposure ~72% — numerators sit
-  // at the picks made so far while the denominator is already at full strength — and the cap then
-  // cannot fire at all. Nor is dropping unfinished rooms right: they're the live ones, the whole
-  // reason to look.
+  // ---------- exposure denominators ----------
+  // "What percentage of my teams have this player?" has more than one honest answer while drafts
+  // are still in flight, so it's a setting rather than a decision made for you. The problem: a room
+  // you're 6 picks into counts fully in the denominator but has barely contributed to any
+  // numerator, so every exposure reads low — and a cap can quietly stop firing. Each mode resolves
+  // that differently, and none is wrong:
   //
-  // So ask, per player, how many rooms have actually had the chance to draft him. A room that has
-  // completed k rounds has seen roughly the top k*TEAMS of the board, so it counts toward a player's
-  // denominator only once it has reached his board rank. A round-1 player is measured against nearly
-  // every room; a round-15 player against only the deep ones. Rooms keep entering each player's
-  // denominator as they fill, so the number converges on true exposure instead of climbing to it
-  // from below.
+  //   adp       a room counts for a player once it has drafted deep enough to have REACHED him.
+  //             A room k rounds in has seen roughly the top k*12 of the board. Early-round players
+  //             are measured against nearly every room, deep players against only the deep ones.
+  //             Rooms enter each player's denominator as they fill. (Default.)
+  //   complete  only finished drafts count, on both sides. Exact and easy to explain; ignores
+  //             everything currently on the clock, which may be most of your portfolio in season.
+  //   any       every room with at least one pick counts. Simplest, and what most tools do — but
+  //             understates every number while drafts are open.
+  //   slots     denominator = total picks made / 18, i.e. "draft equivalents". One number for
+  //             everyone; biased toward early-round players, since a half-finished room contains
+  //             only early picks.
   const TEAMS = 12;                          // Underdog rooms; used to turn rounds completed into board depth
   const MAXR = 32;                           // histogram ceiling — deeper than any real roster
+  const COMPLETE_MIN = 17;                   // a room this deep counts as finished (18 minus a straggler)
+  const ROSTER_SLOTS = 18;
   function exposureMaps(format) {
     const drafts = (state.exposure.__drafts) || {};
-    const cntAll = {}, cntFmt = {};
-    let total = 0, totalFmt = 0;
+    const mode = (state.settings && state.settings.expMode) || "adp";
+    const cntAll = {}, cntFmt = {}, cntAllC = {}, cntFmtC = {};
+    let total = 0, totalFmt = 0, totalC = 0, totalFmtC = 0, slots = 0, slotsFmt = 0;
     // rooms-with->=k-rounds histograms, so a player's denominator is one lookup rather than a scan
     const cumAll = new Array(MAXR + 2).fill(0), cumFmt = new Array(MAXR + 2).fill(0);
     for (const id of Object.keys(drafts)) {
@@ -394,6 +397,9 @@
       total++;
       const isFmt = !Array.isArray(d) && d.format === format;   // legacy bare-array entries have no format
       if (isFmt) totalFmt++;
+      const complete = ps.length >= COMPLETE_MIN;
+      if (complete) { totalC++; if (isFmt) totalFmtC++; }
+      slots += ps.length; if (isFmt) slotsFmt += ps.length;
       const depth = Math.min(ps.length, MAXR);
       for (let k = 1; k <= depth; k++) { cumAll[k]++; if (isFmt) cumFmt[k]++; }
       for (const p of ps) {
@@ -403,11 +409,15 @@
         for (const k of keys) {
           cntAll[k] = (cntAll[k] || 0) + 1;
           if (isFmt) cntFmt[k] = (cntFmt[k] || 0) + 1;
+          if (complete) {
+            cntAllC[k] = (cntAllC[k] || 0) + 1;
+            if (isFmt) cntFmtC[k] = (cntFmtC[k] || 0) + 1;
+          }
         }
       }
     }
     // Board rank per exposure key, from your rankings (row order = rank). Keys are player ids and
-    // "nm:"-prefixed names; rankings carry both, so index both ways.
+    // "nm:"-prefixed names; rankings carry both, so index both ways. Only used by "adp" mode.
     const rankOf = {};
     const rk = state.rankings || {};
     for (const nm of Object.keys(rk)) {
@@ -416,21 +426,29 @@
       rankOf["nm:" + nm] = r.rank;
       if (r.id) rankOf[r.id] = r.rank;
     }
-    // Rounds a room must have completed before it has plausibly reached this player.
     const roundsFor = (key) => {
       const r = rankOf[key];
       if (!r) return null;                          // unranked — no basis to narrow; use the full count
       return Math.max(1, Math.min(MAXR, Math.ceil(r / TEAMS)));
     };
+    const eqAll = Math.round(slots / ROSTER_SLOTS), eqFmt = Math.round(slotsFmt / ROSTER_SLOTS);
+
+    // n = times drafted, den = rooms that count, under the selected mode.
+    function resolve(key, rd) {
+      if (mode === "complete") return [cntAllC[key] || 0, totalC, cntFmtC[key] || 0, totalFmtC];
+      const n = cntAll[key] || 0, nf = cntFmt[key] || 0;
+      if (mode === "any") return [n, total, nf, totalFmt];
+      if (mode === "slots") return [n, eqAll, nf, eqFmt];
+      return [n, rd == null ? total : cumAll[rd], nf, rd == null ? totalFmt : cumFmt[rd]];
+    }
+
     const minD = state.settings.minDrafts || 25;
     const disp = {}, dispO = {}, dispF = {}, pen = {};
     for (const pid of Object.keys(cntAll)) {
-      const rd = roundsFor(pid);
-      const n = cntAll[pid], nf = cntFmt[pid] || 0;
+      const [n, denRawO, nf, denRawF] = resolve(pid, roundsFor(pid));
       // A reach — drafted earlier than his board rank — can leave count > rooms-that-reached-him,
       // which would read over 100%. The count is itself proof the room reached him, so floor there.
-      const denO = Math.max(rd == null ? total : cumAll[rd], n, 0);
-      const denF = Math.max(rd == null ? totalFmt : cumFmt[rd], nf, 0);
+      const denO = Math.max(denRawO, n, 0), denF = Math.max(denRawF, nf, 0);
       const o = denO ? n / denO : 0;
       const f = denF ? nf / denF : 0;
       dispO[pid] = o; dispF[pid] = f; disp[pid] = Math.max(o, f);
@@ -438,7 +456,7 @@
       // player off 4 rooms that got that far is the same thin-sample error minDrafts exists to stop.
       pen[pid] = Math.max(denO >= minD ? o : 0, denF >= minD ? f : 0);
     }
-    return { disp, dispO, dispF, pen, total, totalFmt };
+    return { disp, dispO, dispF, pen, total, totalFmt, mode };
   }
   // Combinatorial exposure: returns a fn(candidatePlayerId) -> the highest portfolio pair-rate
   // between that candidate and anyone already on the CURRENT roster. nameById labels the partner.
@@ -664,7 +682,7 @@
       const name = ((pl.first_name || "") + " " + (pl.last_name || "")).trim();
       const fp = state.projections && state.projections[norm(name)];
       // Per-game rate shown next to a player: prefer the file's own FPTS/G (or fpts/games)
-      // over a flat /17 — FP's season totals are typically built on a ~15-game basis (injury-risk
+      // over a flat /17 — projection sets typically build season totals on a ~15-game basis (injury-risk
       // discount, rest weeks), so /17 systematically understates a healthy week's expected output.
       const perGame = fp ? (fp.perGame != null ? fp.perGame : (fp.fpts != null ? fp.fpts / 17 : null)) : null;
       const games = fp && fp.games != null ? fp.games : null;
@@ -721,7 +739,7 @@
           }
         }
         // ALL matching weeks (a w16 match must not shadow a w17 one — the championship week).
-        // Cap at 3 (Weekly Winners scans 17 weeks and can match many), keeping QB-side stacks first.
+        // Cap at 3, keeping QB-side stacks first.
         gs.sort((x, y) => (y.kind === "qbgame" ? 1 : 0) - (x.kind === "qbgame" ? 1 : 0));
         a.gs = gs.length ? gs.slice(0, 3).sort((x, y) => x.week - y.week) : null;
       }
@@ -924,7 +942,7 @@
       if (vparts.length) { const v = el("div", "uddt-vegas"); v.textContent = vparts.join("   ·   "); row.appendChild(v); }
       // Playoff-schedule line for BBM/Sprint (the GAME-STACK boost + tag are applied in the engine).
       // Each week gets its own color for readability.
-      if (ctx.poW && ctx.schedule && p.teamCanon && ctx.format !== "weekly_winners") {
+      if (ctx.poW && ctx.schedule && p.teamCanon) {
         const sc = ctx.schedule[p.teamCanon] || {};
         const wks = [15, 16, 17].filter((w) => sc[String(w)]);
         if (wks.length) {

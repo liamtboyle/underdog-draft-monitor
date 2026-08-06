@@ -1,4 +1,4 @@
-// options.js — save settings + parse two CSVs: your rankings (draft order) + FP projections
+// options.js — save settings + parse two CSVs: your rankings (draft order) + projections
 // (points). CSV parsing lives in parser.js (shared with the background worker for sheet sync).
 
 // file inputs → load into textarea
@@ -22,6 +22,7 @@ document.addEventListener("DOMContentLoaded", () => {
   chrome.storage.local.get(["uddt_settings", "uddt_proj_text"], (r) => {
     const s = r.uddt_settings || {};
     if (s.exposureCap) document.getElementById("cap").value = Math.round(s.exposureCap * 100);
+    if (s.expMode) document.getElementById("expmode").value = s.expMode;
     if (s.pairCap) document.getElementById("paircap").value = Math.round(s.pairCap * 100);
     if (s.minDrafts) document.getElementById("mindrafts").value = s.minDrafts;
     if (s.format) document.getElementById("format").value = s.format;
@@ -123,7 +124,9 @@ function showSheets() {
   });
 }
 
-const FMTS = ["eliminator", "bbm", "weekly_winners", "sprint"];
+// Only the formats this tool has actually been used in. Auto-detect maps anything that isn't
+// Eliminator to bbm, which covers every standard best-ball tournament (Mania, Poodle, Puppy...).
+const FMTS = ["eliminator", "bbm"];
 const draftPlayers = (d) => Array.isArray(d) ? d.map((id) => ({ id })) : ((d && d.players) || []);
 const draftFmt = (d) => Array.isArray(d) ? null : (d && d.format) || null;
 
@@ -178,7 +181,7 @@ function showExposure() {
 
 // Must match exposureMaps in content.js — the CSV is what you read to decide whether the panel's
 // number is believable, so the two must not drift.
-const TEAMS = 12, MAXR = 32;
+const TEAMS = 12, MAXR = 32, COMPLETE_MIN = 17, ROSTER_SLOTS = 18;
 
 // One rank lookup merged from every stored rankings set, generic "all" winning on overlap. The
 // threshold is a whole round wide, so cross-format rank differences almost never move it.
@@ -206,17 +209,23 @@ function rankIndex(store) {
 // recovered from them the way importExposure used to. So the counts and denominators are now written
 // out explicitly rather than left implicit in the percentage.
 function downloadExposure() {
-  chrome.storage.local.get(["uddt_exposure", ...FMTS.map(RKEY), RKEY(null)], (r) => {
+  chrome.storage.local.get(["uddt_exposure", "uddt_settings", ...FMTS.map(RKEY), RKEY(null)], (r) => {
     const drafts = (r.uddt_exposure && r.uddt_exposure.__drafts) || {};
     const ids = Object.keys(drafts).filter((id) => draftPlayers(drafts[id]).length > 0);
     const rankOf = rankIndex(r);
+    const mode = (r.uddt_settings && r.uddt_settings.expMode) || "adp";
     const totAll = ids.length, totFmt = {}; FMTS.forEach((f) => totFmt[f] = 0);
     const cumAll = new Array(MAXR + 2).fill(0), cumFmt = {};
     FMTS.forEach((f) => cumFmt[f] = new Array(MAXR + 2).fill(0));
-    const cntAll = {}, cntFmt = {}, meta = {};
+    const cntAll = {}, cntFmt = {}, cntAllC = {}, cntFmtC = {}, meta = {};
+    let totC = 0, slots = 0; const totFmtC = {}, slotsFmt = {};
+    FMTS.forEach((f) => { totFmtC[f] = 0; slotsFmt[f] = 0; });
     for (const id of ids) {
       const d = drafts[id], f = draftFmt(d), ps = draftPlayers(d);
       if (f && totFmt[f] != null) totFmt[f]++;
+      const complete = ps.length >= COMPLETE_MIN;
+      if (complete) { totC++; if (f && totFmtC[f] != null) totFmtC[f]++; }
+      slots += ps.length; if (f && slotsFmt[f] != null) slotsFmt[f] += ps.length;
       const depth = Math.min(ps.length, MAXR);
       for (let k = 1; k <= depth; k++) { cumAll[k]++; if (f && cumFmt[f]) cumFmt[f][k]++; }
       for (const p of ps) {
@@ -224,23 +233,43 @@ function downloadExposure() {
         cntAll[key] = (cntAll[key] || 0) + 1;
         if (p.name) meta[key] = { name: p.name, pos: p.pos || "" };
         if (f) { (cntFmt[f] = cntFmt[f] || {})[key] = (cntFmt[f][key] || 0) + 1; }
+        if (complete) {
+          cntAllC[key] = (cntAllC[key] || 0) + 1;
+          if (f) { (cntFmtC[f] = cntFmtC[f] || {})[key] = (cntFmtC[f][key] || 0) + 1; }
+        }
       }
     }
+    const eqAll = Math.round(slots / ROSTER_SLOTS);
     const roundsFor = (key) => {
       const rk = rankOf[key];
       return rk ? Math.max(1, Math.min(MAXR, Math.ceil(rk / TEAMS))) : null;
     };
     const pct = (n, d) => d ? Math.round(1000 * n / d) / 10 : 0;
-    const head = ["player", "pos", "drafts", "overall_pct", "overall_den", "overall_rooms",
+    // `drafts`/`<fmt>_n`/`<fmt>_rooms` are ALWAYS raw counts over every room with picks, whatever
+    // the mode — that's what the importer reads, so a portfolio survives a mode change intact. Only
+    // the percentage and its denominator follow the selected mode, and `mode` records which.
+    const head = ["player", "pos", "drafts", "mode", "overall_pct", "overall_den", "overall_rooms",
       ...FMTS.flatMap((f) => [f + "_n", f + "_pct", f + "_den", f + "_rooms"])];
+    const denFor = (id, rd, f) => {
+      const cnt = f ? (cntFmt[f] || {}) : cntAll, cntC = f ? (cntFmtC[f] || {}) : cntAllC;
+      const tot = f ? totFmt[f] : totAll, totCc = f ? totFmtC[f] : totC;
+      const cum = f ? cumFmt[f] : cumAll;
+      const eq = f ? Math.round(slotsFmt[f] / ROSTER_SLOTS) : eqAll;
+      if (mode === "complete") return [cntC[id] || 0, totCc];
+      const n = cnt[id] || 0;
+      if (mode === "any") return [n, tot];
+      if (mode === "slots") return [n, eq];
+      return [n, rd == null ? tot : cum[rd]];
+    };
     const rows = Object.keys(cntAll).sort((a, b) => cntAll[b] - cntAll[a]).map((id) => {
-      const m = meta[id] || {}, rd = roundsFor(id), n = cntAll[id];
-      const denO = Math.max(rd == null ? totAll : cumAll[rd], n);
-      return [m.name || id, m.pos || "", n, pct(n, denO), denO, totAll,
+      const m = meta[id] || {}, rd = roundsFor(id);
+      const [nO, dRawO] = denFor(id, rd, null);
+      const denO = Math.max(dRawO, nO);
+      return [m.name || id, m.pos || "", cntAll[id], mode, pct(nO, denO), denO, totAll,
         ...FMTS.flatMap((f) => {
-          const nf = (cntFmt[f] || {})[id] || 0;
-          const denF = Math.max(rd == null ? totFmt[f] : cumFmt[f][rd], nf);
-          return [nf, pct(nf, denF), denF, totFmt[f]];
+          const [nF, dRawF] = denFor(id, rd, f);
+          const denF = Math.max(dRawF, nF);
+          return [(cntFmt[f] || {})[id] || 0, pct(nF, denF), denF, totFmt[f]];
         })];
     });
     const csv = [head, ...rows].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
@@ -502,6 +531,7 @@ document.getElementById("save").onclick = () => {
     pairCap: (parseFloat(document.getElementById("paircap").value) || 25) / 100,
     minDrafts: parseInt(document.getElementById("mindrafts").value, 10) || 25,
     format: document.getElementById("format").value || null,
+    expMode: document.getElementById("expmode").value || "adp",
     username: document.getElementById("username").value.trim() || null,
     sheetUrls: {}                                       // fmt -> published-to-web CSV URL
   };

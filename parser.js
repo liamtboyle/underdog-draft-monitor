@@ -21,7 +21,7 @@ function splitCsvLine(l) {
   out.push(cur.trim());
   return out;
 }
-// FantasyPoints exports a TWO-ROW header: a sparse row of group labels ("Player Details",
+// Some projection exports use a TWO-ROW header: a sparse row of group labels ("Player Details",
 // "Projection", "Draft", "Passing"...) sitting above the real column names. Taking row 0 as the
 // header is quietly catastrophic rather than loud — the substring fallback in `col` matches
 // "player details" for `player` and "projection" for `proj`, so the parser reads Position as the
@@ -69,8 +69,8 @@ function parseRankings(text) {
   return { map: out, count: order, withId };
 }
 
-// FP projections → points. Accepts name + fpts/proj/points. Also captures games played (G) and/or
-// a direct per-game rate (FPTS/G) when present — FP's own season totals are usually built on a
+// Projections → points. Accepts name + fpts/proj/points. Also captures games played (G) and/or
+// a direct per-game rate (FPTS/G) when present — season totals are usually built on a
 // ~15-game basis (injury-risk/rest discount), NOT 17, so fpts/17 understates the per-game rate.
 // Prefer the file's own FPTS/G; else derive from fpts/games; else fall back to /17 as a last resort
 // (older projection files with no G column).
