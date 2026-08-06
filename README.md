@@ -90,23 +90,30 @@ exposure becomes a live picture of your whole portfolio. It shows on each player
 ### Loading a portfolio you already have
 
 Exposure lives in `chrome.storage.local`, which is per-browser-profile, so it doesn't travel on its
-own — a new browser, a new profile, or a second machine all start empty. **Import exposures** on the
-options page fixes that.
+own — a new browser, a new profile or a second machine all start empty. **Import exposures** on the
+options page takes either of two files and works out which it's looking at.
 
-The order matters: **import first, then draft.** The imported file becomes your starting numbers,
-and every draft you open afterwards stacks on top of it live — so the percentages you see mid-draft
-already include your history rather than treating today's room as your whole portfolio.
+**1. Underdog's own picks export — preferred.** One row per pick, with columns like `Pick Number`,
+`First Name`, `Last Name`, `Draft`, `Tournament Title`. It's the better file by a distance, because
+it carries the real draft id for every pick:
 
-What survives the round trip:
+- rooms are keyed by Underdog's own draft id — the same key live recording uses — so a draft that's
+  both in the file and recorded here **dedupes itself** instead of being counted twice
+- **pair exposure works**, because which players shared a roster is actually in the file
+- completion is real, so every counting mode is exact rather than reconstructed
+- re-importing the same file changes nothing
 
-- **Per-player counts, exactly** — overall and per format.
-- **Not** which players shared a draft. Co-occurrence simply isn't in a per-player summary, so
-  imported drafts are excluded from *pair* exposure until you draft on this machine again.
+The export covers one slate, so importing a season file supersedes season history and leaves any
+Eliminator history untouched.
 
-Re-importing replaces the previous import and never touches drafts recorded live. If a room you'd
-already been drafting also appears in the imported file, it's reconciled rather than counted twice —
-a room whose first sighting already holds 5+ picks is taken to predate the import, and retires its
-imported stand-in.
+**2. This tool's own exposures CSV** — the one the download button produces. A per-player summary:
+counts come back exactly, but *which players shared a draft* isn't in it and can't be recovered, so
+those rooms are excluded from pair exposure until you draft here again. If you later import the
+Underdog export for the same format, it supersedes these automatically.
+
+**Import first, then draft.** The imported portfolio becomes your starting numbers, and every draft
+you open afterwards stacks on top of it live — so the percentages you see mid-draft already include
+your history rather than treating today's room as your whole portfolio.
 
 ### How exposure is counted
 

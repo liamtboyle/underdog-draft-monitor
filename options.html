@@ -110,15 +110,23 @@ toward players in that range and not deeper ones; rooms join each player's count
 <div><button id="dlExposure" type="button">Download exposures CSV</button></div>
 
 <h2 style="margin:24px 0 4px;font-size:17px">Import exposures</h2>
-<small>Load a portfolio you already have — from a previous browser or profile, from a teammate, or from a CSV
-you keep yourself. Exposure lives in this browser's local storage, so it doesn't travel on its own.
-<b>Import first, then draft:</b> the imported portfolio becomes your starting numbers, and every new draft you
-open stacks on top of it live, so the percentages you see mid-draft already include your history.
+<small>Load a portfolio you already have. Exposure lives in this browser's local storage, so it doesn't travel
+on its own — a new browser, profile or machine starts empty. <b>Two file types work</b>, and it detects which
+is which:
 <br><br>
-Per-player counts come back exactly. What a per-player summary can't carry is <i>which players shared a draft</i>,
-so imported drafts are excluded from PAIR exposure until you draft on this machine again. Re-importing replaces
-the previous import and never touches drafts recorded live. If a room you'd already been drafting is in the
-imported file too, it's reconciled automatically rather than counted twice.
+<b>1. Underdog's own picks export (preferred).</b> One row per pick, with columns like <code>Pick Number</code>,
+<code>First Name</code>, <code>Last Name</code>, <code>Draft</code>, <code>Tournament Title</code>. This is the
+better file by a distance: it carries the real draft id for every pick, so rooms match up with drafts recorded
+here instead of being counted twice, completion is exact, and <b>pair exposure works</b> — which players shared
+a roster is really in the file. The export covers one slate, so a season file supersedes your season history and
+leaves Eliminator history alone. Re-importing the same file changes nothing.
+<br><br>
+<b>2. This tool's own exposures CSV</b> (the one the button above produces). A per-player summary, so counts come
+back exactly but <i>which players shared a draft</i> cannot — those rooms are excluded from pair exposure until
+you draft again here. Superseded automatically if you later import the Underdog export for the same format.
+<br><br>
+<b>Import first, then draft:</b> the imported portfolio becomes your starting numbers and every draft you open
+afterwards stacks on top of it live, so mid-draft percentages already include your history.
 <span id="impStatus"></span></small>
 <input id="expFile" type="file" accept=".csv">
 

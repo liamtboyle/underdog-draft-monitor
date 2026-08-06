@@ -46,6 +46,15 @@ document.addEventListener("DOMContentLoaded", () => {
     const rd = new FileReader();
     rd.onload = () => importExposure(String(rd.result), (res) => {
       if (res.error) { st.textContent = " — import failed: " + res.error; return; }
+      if (res.source === "underdog") {
+        const ff = Object.keys(res.formats).map((k) => `${k} ${res.formats[k]}`).join(", ");
+        st.textContent = ` — imported ${res.rooms} drafts (${res.picks} picks${ff ? `; ${ff}` : ""})`
+          + (res.added !== res.rooms ? ` · ${res.updated} already known here and updated in place` : "")
+          + (res.retired ? ` · replaced ${res.retired} stand-in(s) from an earlier summary import` : "")
+          + ". Real draft ids, so pair exposure works on these.";
+        showExposure();
+        return;
+      }
       const fmts = FMTS.filter((k) => res.totFmt[k]).map((k) => `${k} ${res.totFmt[k]}`).join(", ");
       st.textContent = ` — imported ${res.players} players across ${res.totAll} drafts`
         + (fmts ? ` (${fmts}${res.noFmt ? `, unattributed ${res.noFmt}` : ""})` : "")
@@ -371,9 +380,88 @@ function pickDrafts(D, n, load, rot) {
   return idx.slice(0, Math.min(n, D));
 }
 
+// ---------- Underdog's own pick-level export ----------
+// Underdog will export every pick you've made on a slate: one row per pick, carrying the real draft
+// id. That's strictly better than our summary CSV and is the preferred way in. The summary can only
+// say "you had him in 8 drafts"; this says WHICH drafts, so:
+//   - rooms are keyed by Underdog's own draft id, the same key live recording uses, so a room that
+//     is both drafted here and present in the file dedupes itself instead of counting twice —
+//     no synthetic stand-ins and no reconciliation guesswork;
+//   - co-occurrence is real, so PAIR exposure works off imported history (a summary can never do
+//     this — which players shared a roster simply isn't in it);
+//   - completion is real, so every counting mode is exact rather than reconstructed.
+// The export is per-slate, so importing a season file supersedes season history and leaves any
+// Eliminator history alone.
+const isUdPickExport = (head) =>
+  col(head, "draft") >= 0 && col(head, "pick number") >= 0 &&
+  (col(head, "first name") >= 0 || col(head, "last name") >= 0);
+
+function importUdPicks(t, done) {
+  const iDraft = col(t.head, "draft"), iF = col(t.head, "first name"), iL = col(t.head, "last name"),
+    iApp = col(t.head, "appearance"), iPos = col(t.head, "position"), iPick = col(t.head, "pick number"),
+    iTT = col(t.head, "tournament title"), iDP = col(t.head, "draft pool title"),
+    iWW = col(t.head, "weekly winner title");
+
+  const rooms = {};
+  for (const c of t.body) {
+    const did = (c[iDraft] || "").trim();
+    const name = (((iF >= 0 ? c[iF] : "") || "") + " " + ((iL >= 0 ? c[iL] : "") || "")).trim();
+    if (!did || !norm(name)) continue;
+    // Format comes from whichever contest title the row carries. Only Eliminator is named
+    // explicitly; every other tournament (Poodle, Puppy, Schnauzer, Mania...) is a standard
+    // best-ball tournament, which is exactly how auto-detect treats them in a live draft.
+    const title = [iTT, iDP, iWW].filter((i) => i >= 0).map((i) => c[i] || "").join(" ");
+    const format = /eliminat/i.test(title) ? "eliminator" : "bbm";
+    const r = rooms[did] || (rooms[did] = { format, players: [] });
+    r.players.push({
+      id: (iApp >= 0 && (c[iApp] || "").trim()) || ("ud:" + norm(name)),
+      name,
+      pos: iPos >= 0 ? (c[iPos] || "").trim() : "",
+      _n: iPick >= 0 ? (parseInt(c[iPick], 10) || 0) : 0
+    });
+  }
+  const ids = Object.keys(rooms);
+  if (!ids.length) return done({ error: "no pick rows found — is this an Underdog picks export?" });
+  // Draft order matters downstream (roster is read as the order you drafted in), so sort by pick.
+  ids.forEach((d) => { rooms[d].players.sort((a, b) => a._n - b._n).forEach((p) => delete p._n); });
+
+  const fmts = {}; ids.forEach((d) => { fmts[rooms[d].format] = (fmts[rooms[d].format] || 0) + 1; });
+
+  chrome.storage.local.get("uddt_exposure", (r) => {
+    const cur = r.uddt_exposure || {};
+    cur.__drafts = cur.__drafts || {};
+    // Summary-imported stand-ins for the formats this file covers are superseded by real rooms —
+    // leaving them would double-count. Stand-ins for OTHER formats (a different slate's export)
+    // are untouched, since nothing here supersedes them.
+    let retired = 0;
+    for (const k of Object.keys(cur.__drafts)) {
+      const d = cur.__drafts[k];
+      if (k.indexOf("imported:") === 0 && d && d.synthetic && fmts[d.format || ""]) {
+        delete cur.__drafts[k]; retired++;
+      }
+    }
+    let wrote = 0, merged = 0;
+    for (const did of ids) {
+      const prev = cur.__drafts[did];
+      const prevN = prev ? ((prev.players || []).length) : 0;
+      // Same room, two sources. Keep whichever saw more picks — a live recording caught mid-draft
+      // loses to the finished export, and a stale export loses to a room still being drafted here.
+      if (prevN > rooms[did].players.length) { merged++; continue; }
+      if (prev) merged++; else wrote++;
+      cur.__drafts[did] = { format: rooms[did].format, players: rooms[did].players, fromExport: true, importedAt: Date.now() };
+    }
+    cur.__healed = cur.__healed || {};
+    chrome.storage.local.set({ uddt_exposure: cur, uddt_exposure_import: Date.now() }, () => {
+      done({ source: "underdog", rooms: ids.length, added: wrote, updated: merged, retired, formats: fmts,
+        picks: ids.reduce((a, d) => a + rooms[d].players.length, 0) });
+    });
+  });
+}
+
 function importExposure(text, done) {
   const t = rows(text);
   if (!t) return done({ error: "CSV needs a header + rows" });
+  if (isUdPickExport(t.head)) return importUdPicks(t, done);
   const iName = col(t.head, "player", "name"), iPos = col(t.head, "pos"),
     iDrafts = col(t.head, "drafts"), iOv = col(t.head, "overall_pct");
   if (iName < 0 || iDrafts < 0 || iOv < 0) return done({ error: "expected an exposures CSV (player, drafts, overall_pct)" });
