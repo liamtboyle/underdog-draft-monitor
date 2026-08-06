@@ -118,8 +118,11 @@ is which:
 <code>First Name</code>, <code>Last Name</code>, <code>Draft</code>, <code>Tournament Title</code>. This is the
 better file by a distance: it carries the real draft id for every pick, so rooms match up with drafts recorded
 here instead of being counted twice, completion is exact, and <b>pair exposure works</b> — which players shared
-a roster is really in the file. The export covers one slate, so a season file supersedes your season history and
-leaves Eliminator history alone. Re-importing the same file changes nothing.
+a roster is really in the file. <b>Underdog exports one file per slate</b> — your season drafts and your Eliminator drafts come as
+separate downloads. There's no separate upload box for each: the contest format is read from each row's
+tournament title, so drop them in one after another and they accumulate. The status line below names what it
+found, so you'll see <code>eliminator 14</code> and know it landed. Importing one slate only supersedes that
+slate's history, and re-importing the same file changes nothing.
 <br><br>
 <b>2. This tool's own exposures CSV</b> (the one the button above produces). A per-player summary, so counts come
 back exactly but <i>which players shared a draft</i> cannot — those rooms are excluded from pair exposure until

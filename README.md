@@ -103,8 +103,15 @@ it carries the real draft id for every pick:
 - completion is real, so every counting mode is exact rather than reconstructed
 - re-importing the same file changes nothing
 
-The export covers one slate, so importing a season file supersedes season history and leaves any
-Eliminator history untouched.
+**Underdog exports one file per slate** — season drafts and Eliminator drafts download separately.
+There is no separate upload box for each: the format is read from each row's tournament title
+(`The Eliminator` → Eliminator, `The Poodle` / `The Puppy` / `Mania` → best-ball tournament), so
+import them one after another and they accumulate. Importing one slate supersedes only that slate's
+history, and re-importing the same file changes nothing.
+
+Verified on a real pair of exports: season → 25 rooms (`bbm`), then Eliminator → +14 rooms
+(`eliminator`), 39 total; re-importing the season file afterwards updates its 25 in place and leaves
+the Eliminator rooms alone.
 
 **2. This tool's own exposures CSV** — the one the download button produces. A per-player summary:
 counts come back exactly, but *which players shared a draft* isn't in it and can't be recovered, so
