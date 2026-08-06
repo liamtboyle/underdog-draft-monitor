@@ -1,0 +1,163 @@
+/* Underdog Draft Monitor — overlay theme.
+   Light "scouting report" look: warm parchment surface, black ink type, the Underdog gold as the
+   single confident accent, position colors carried over unchanged from Underdog's own pill colors
+   (purple QB / teal RB / orange WR / blue TE) so the tool reads as part of the app, not a foreign
+   dark HUD bolted on top. All variables are scoped to .uddt-panel so nothing leaks onto the host page. */
+
+.uddt-panel {
+  --ink: #1b1a17;
+  --ink-soft: #6e6a5e;
+  --paper: #fffdf7;
+  --cream: #fbf6e9;
+  --hairline: #e8dfc4;
+  --gold: #ffc629;
+  --gold-deep: #c98a00;
+  --gold-ink: #4a3300;
+  --qb: #7c5cff; --rb: #15a07f; --wr: #e8701c; --te: #2f7fe0;
+  --good-bg: #e4f6ea; --good-fg: #157a45; --good-bd: #b9e6c8;
+  --warn-bg: #fdebe0; --warn-fg: #b8410f; --warn-bd: #f4c7a8;
+  --trendup-bg: #fff1cf; --trendup-fg: #8a6200; --trendup-bd: #f0db93;
+  --trenddown-bg: #e1f4f4; --trenddown-fg: #0d6f6f; --trenddown-bd: #bfe6e6;
+  --tag-bg: #f4efe0; --tag-fg: #5c5747; --tag-bd: #e6dfc7;
+
+  position: fixed; top: 64px; right: 16px; width: 350px; max-height: 80vh;
+  display: flex; flex-direction: column;
+  background: var(--paper); color: var(--ink);
+  font-family: "Avenir Next", Avenir, "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 12px; line-height: 1.35;
+  border: 1px solid var(--hairline); border-radius: 16px;
+  box-shadow: 0 14px 34px rgba(60, 44, 0, .16), 0 2px 8px rgba(60, 44, 0, .10);
+  z-index: 2147483600; overflow: hidden;
+  animation: uddt-in .38s cubic-bezier(.2, .8, .25, 1);
+}
+@keyframes uddt-in { from { opacity: 0; transform: translateY(-8px) scale(.98); } to { opacity: 1; transform: none; } }
+
+/* ---------- header ---------- */
+.uddt-head {
+  position: relative; overflow: hidden;
+  display: flex; align-items: center; gap: 8px; padding: 11px 12px;
+  background: linear-gradient(150deg, #ffd966 0%, var(--gold) 55%, #f3b400 100%);
+  border-bottom: 1px solid #e0a900;
+  cursor: move; user-select: none;
+}
+.uddt-head::before {                 /* faint diagonal "turf line" texture, behind the text */
+  content: ""; position: absolute; inset: 0;
+  background: repeating-linear-gradient(135deg, rgba(255,255,255,.35) 0 2px, transparent 2px 14px);
+  opacity: .5; pointer-events: none;
+}
+/* Header must stay ONE line at 350px. Left to itself flex wraps the longest format label and the
+   title together onto second lines and the bar doubles in height — so the title never wraps and
+   never shrinks, and the pill absorbs any overflow by ellipsis rather than pushing the layout. */
+.uddt-title {
+  position: relative; z-index: 1;
+  flex: 0 0 auto; white-space: nowrap;
+  font-family: Bahnschrift, "Century Gothic", "Avenir Next", Futura, "Trebuchet MS", sans-serif;
+  font-weight: 700; font-size: 13px; letter-spacing: .2px; color: var(--ink);
+}
+.uddt-fmt {
+  position: relative; z-index: 1; margin-left: auto;
+  flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-family: Bahnschrift, "Century Gothic", "Avenir Next", sans-serif;
+  font-size: 9.5px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase;
+  color: #fff; background: var(--ink); padding: 3px 9px; border-radius: 999px;
+}
+.uddt-min { flex: 0 0 auto; }
+.uddt-min {
+  position: relative; z-index: 1;
+  background: rgba(27,26,23,.14); color: var(--ink); border: 0; border-radius: 50%;
+  width: 22px; height: 22px; line-height: 22px; padding: 0; cursor: pointer;
+  font-weight: 700; font-size: 13px;
+  transition: background .15s ease;
+}
+.uddt-min:hover { background: rgba(27,26,23,.26); }
+
+/* ---------- status strip ---------- */
+.uddt-sub {
+  padding: 8px 12px; font-size: 11px; color: var(--ink-soft);
+  border-bottom: 1px solid var(--hairline); background: var(--cream);
+}
+.uddt-sub b { color: var(--ink); font-weight: 700; }
+
+/* ---------- toolbar: position tabs / ADP order / search ---------- */
+.uddt-toolbar {
+  display: flex; align-items: center; gap: 4px; padding: 6px 10px;
+  background: var(--cream); border-bottom: 1px solid var(--hairline);
+}
+.uddt-chipbtn {
+  border: 1px solid var(--hairline); background: var(--paper); color: var(--ink-soft);
+  font: inherit; font-size: 10px; font-weight: 700; letter-spacing: .3px;
+  padding: 2px 8px; border-radius: 999px; cursor: pointer;
+  transition: border-color .12s ease, background .12s ease;
+}
+.uddt-chipbtn:hover { border-color: var(--gold-deep); }
+.uddt-chipbtn.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+.uddt-chipbtn.qb.active { background: var(--qb); border-color: var(--qb); }
+.uddt-chipbtn.rb.active { background: var(--rb); border-color: var(--rb); }
+.uddt-chipbtn.wr.active { background: var(--wr); border-color: var(--wr); }
+.uddt-chipbtn.te.active { background: var(--te); border-color: var(--te); }
+.uddt-search {
+  flex: 1; min-width: 56px; margin-left: auto;
+  border: 1px solid var(--hairline); border-radius: 8px; padding: 2px 7px;
+  font: inherit; font-size: 10.5px; background: var(--paper); color: var(--ink);
+}
+.uddt-search:focus { outline: none; border-color: var(--gold-deep); }
+.uddt-empty { color: var(--ink-soft); text-align: center; padding: 12px; font-size: 11px; }
+
+.uddt-body { overflow-y: auto; padding: 8px; background: var(--paper); }
+.uddt-collapsed .uddt-sub, .uddt-collapsed .uddt-toolbar, .uddt-collapsed .uddt-body { display: none; }
+
+/* custom scrollbar to match the warm theme instead of the OS-default dark one */
+.uddt-body::-webkit-scrollbar { width: 8px; }
+.uddt-body::-webkit-scrollbar-track { background: transparent; }
+.uddt-body::-webkit-scrollbar-thumb { background: #e8dfc4; border-radius: 8px; }
+.uddt-body::-webkit-scrollbar-thumb:hover { background: var(--gold-deep); }
+
+/* ---------- player rows ---------- */
+.uddt-row {
+  padding: 8px 10px; border-radius: 11px; margin: 0 0 7px;
+  background: var(--paper);
+  border: 1px solid var(--hairline);
+  border-left: 4px solid #999;
+  box-shadow: 0 1px 2px rgba(60, 44, 0, .05);
+  transition: box-shadow .15s ease, transform .15s ease, border-color .15s ease;
+}
+.uddt-row:hover { box-shadow: 0 6px 16px rgba(60, 44, 0, .12); transform: translateY(-1px); }
+.uddt-row.qb { border-left-color: var(--qb); }
+.uddt-row.rb { border-left-color: var(--rb); }
+.uddt-row.wr { border-left-color: var(--wr); }
+.uddt-row.te { border-left-color: var(--te); }
+
+.uddt-main { display: flex; align-items: center; gap: 7px; }
+.uddt-rank {
+  flex: none; width: 24px; height: 19px; line-height: 19px; text-align: center;
+  font-family: Bahnschrift, "Century Gothic", "Avenir Next", sans-serif;
+  font-weight: 700; font-size: 10px; color: var(--paper);
+  background: var(--ink); border-radius: 6px;
+}
+.uddt-name {
+  font-family: Bahnschrift, "Century Gothic", "Avenir Next", sans-serif;
+  font-weight: 700; font-size: 12.5px; color: var(--ink);
+}
+.uddt-exp {
+  flex: none; font-size: 9px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
+  background: var(--cream); color: var(--ink-soft); border: 1px solid var(--hairline);
+}
+.uddt-exp.warm { background: var(--trendup-bg); color: var(--trendup-fg); border-color: var(--trendup-bd); }
+.uddt-exp.hot { background: var(--warn-bg); color: var(--warn-fg); border-color: var(--warn-bd); }
+.uddt-meta { margin-left: auto; color: var(--ink-soft); font-size: 10.5px; white-space: nowrap; }
+
+.uddt-vegas { font-size: 10px; color: #3f6fa8; margin: 4px 0 0 31px; letter-spacing: .2px; }
+.uddt-po { font-size: 10px; color: var(--ink-soft); margin: 4px 0 0 31px; letter-spacing: .2px; }
+.uddt-po15 { color: #7a3fd6; font-weight: 700; }
+.uddt-po16 { color: #cf6a00; font-weight: 700; }
+.uddt-po17 { color: #2360d6; font-weight: 700; }
+
+.uddt-tags { display: flex; flex-wrap: wrap; gap: 5px; margin: 6px 0 0 31px; }
+.uddt-tag {
+  font-size: 9.5px; font-weight: 600; padding: 2px 7px; border-radius: 999px;
+  background: var(--tag-bg); color: var(--tag-fg); border: 1px solid var(--tag-bd);
+}
+.uddt-tag.good     { background: var(--good-bg);     color: var(--good-fg);     border-color: var(--good-bd); }
+.uddt-tag.warn      { background: var(--warn-bg);     color: var(--warn-fg);     border-color: var(--warn-bd); }
+.uddt-tag.trendup   { background: var(--trendup-bg);  color: var(--trendup-fg);  border-color: var(--trendup-bd); }
+.uddt-tag.trenddown { background: var(--trenddown-bg);color: var(--trenddown-fg);border-color: var(--trenddown-bd); }

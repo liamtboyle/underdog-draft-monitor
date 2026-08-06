@@ -1,0 +1,114 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Underdog Draft Monitor — Settings</title>
+<style>
+body{font:14px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;max-width:640px;margin:30px auto;padding:0 16px;color:#1c1c1e}
+h1{font-size:18px}label{display:block;margin:14px 0 4px;font-weight:600}
+input,select,textarea{width:100%;padding:8px;border:1px solid #ccc;border-radius:6px;font:inherit}
+small{color:#666}button{margin-top:16px;padding:9px 16px;border:0;border-radius:6px;background:#111;color:#fff;font-weight:600;cursor:pointer}
+.row{display:flex;gap:16px}.row>div{flex:1}#status{margin-left:12px;color:#19884b;font-weight:600}
+</style></head><body>
+<h1>Underdog Draft Monitor — Settings</h1>
+
+<div class="row">
+  <div>
+    <label>Exposure cap (max % of your teams on one player)</label>
+    <input id="cap" type="number" min="5" max="100" step="5" value="40">
+  </div>
+  <div>
+    <label>Pair cap (max % of teams on the same two players)</label>
+    <input id="paircap" type="number" min="5" max="100" step="5" value="25">
+  </div>
+  <div>
+    <label>Min drafts before exposure penalties</label>
+    <input id="mindrafts" type="number" min="1" max="150" step="1" value="25">
+  </div>
+  <div>
+    <label>Format override</label>
+    <select id="format">
+      <option value="">Auto-detect</option>
+      <option value="eliminator">Eliminator</option>
+      <option value="weekly_winners">Weekly Winners</option>
+      <option value="sprint">Frenchie Sprint</option>
+      <option value="bbm">Best Ball Mania</option>
+    </select>
+  </div>
+</div>
+
+<label>Your Underdog username (anchors which team in each draft is yours)</label>
+<input id="username" type="text">
+<small>Must match your Underdog display name exactly (case-insensitive). Without it the tool can't show your roster, next pick, or exposure.</small>
+
+<label>Your rankings — your draft ORDER (per format)</label>
+<small>Choose which contest format these rankings apply to, then paste/upload below and Save. Each format keeps
+its own set; <b>All formats</b> is the fallback used when a format has no set of its own. (Projections below are
+shared across formats.) Columns (any case): <b>name</b> OR <b>firstName</b>+<b>lastName</b> (required), and
+the order you list players <b>IS</b> the ranking (row 1 = rank 1, etc.) — OVERALL/ADP columns are ignored. If
+your file has an Underdog <b>id</b> column (e.g. an exported board) the tool joins by id (bulletproof vs name
+quirks); a <b>team</b> column powers the Vegas-total lookup. Leave empty to use Underdog ADP for that format.</small>
+<select id="ranksFormat">
+  <option value="all">All formats (fallback)</option>
+  <option value="bbm">Best Ball Tournament (Mania / Poodle / Puppy …)</option>
+  <option value="eliminator">Eliminator</option>
+  <option value="weekly_winners">Weekly Winners</option>
+  <option value="sprint">Frenchie Sprint</option>
+</select>
+<input id="ranksFile" type="file" accept=".csv">
+<textarea id="ranks" rows="6" placeholder="firstName,lastName,adp
+Jahmyr,Gibbs,1.2
+Ja'Marr,Chase,3.1"></textarea>
+
+<label>Google Sheets rankings sync (optional — edit from any device)</label>
+<small>In Google Sheets: File → Share → <b>Publish to web</b> → pick the tab → <b>CSV</b> → copy the URL here.
+The tool auto-pulls every 30 min (and on Save / on demand), so edits from your phone show up without
+re-uploading. <b>A configured URL overwrites the pasted rankings for that format on every pull.</b> Same CSV rules
+as above (row order = rank; id/team columns used if present). "Download current CSV" gives you the stored file
+for updating your Underdog rankings on their site. <span id="sheetsStatus"></span></small>
+<div class="row">
+  <div><label style="font-weight:400;font-size:12px;margin:6px 0 2px">All formats</label><input class="sheeturl" data-fmt="all" type="url" placeholder="https://docs.google.com/…/pub?output=csv"></div>
+  <div><label style="font-weight:400;font-size:12px;margin:6px 0 2px">Eliminator</label><input class="sheeturl" data-fmt="eliminator" type="url" placeholder="(optional)"></div>
+</div>
+<div class="row">
+  <div><label style="font-weight:400;font-size:12px;margin:6px 0 2px">Best Ball tournaments</label><input class="sheeturl" data-fmt="bbm" type="url" placeholder="(optional)"></div>
+  <div><label style="font-weight:400;font-size:12px;margin:6px 0 2px">Weekly Winners</label><input class="sheeturl" data-fmt="weekly_winners" type="url" placeholder="(optional)"></div>
+  <div><label style="font-weight:400;font-size:12px;margin:6px 0 2px">Frenchie Sprint</label><input class="sheeturl" data-fmt="sprint" type="url" placeholder="(optional)"></div>
+</div>
+<div>
+  <button id="refreshSheets" type="button">Pull from Sheets now</button>
+  <button id="dlRanks" type="button">Download current CSV (selected format above)</button>
+</div>
+
+<label>FantasyPoints projections (projected POINTS — from the FP PDF)</label>
+<small>Columns (any case): <b>name</b> (required), <b>fpts</b>/proj/points, pos, team, bye. Upload <b>FP_projections_2026.csv</b> (generated from the FP PDF). Used for points, value & display.</small>
+<input id="projFile" type="file" accept=".csv">
+<textarea id="proj" rows="6" placeholder="name,pos,team,bye,fpts
+Jahmyr Gibbs,RB,DET,6,314.8"></textarea>
+
+<label>Vegas implied totals</label>
+<small>Auto-pulled from firstdown.studio (Week 1 + season), refreshed when stale. Shown per player in the
+draft panel as <b>W1 x · Szn y</b>, joined by team. <span id="vegasStatus"></span></small>
+<div><button id="refreshVegas" type="button">Refresh Vegas totals now</button></div>
+
+<label>Player exposures</label>
+<small>Accumulated from every draft you open with the tool running (overall + per format). Penalties kick in
+once you pass the "min drafts" sample above. <span id="expStatus"></span></small>
+<div><button id="dlExposure" type="button">Download exposures CSV</button></div>
+
+<label style="font-weight:400;font-size:12px;margin:10px 0 2px">Import exposures CSV (moving to a new computer)</label>
+<small>Exposures live in this browser's local storage, so they don't follow you across machines. Export the CSV on
+the old machine and load it here to rebuild the portfolio. Per-player percentages come back exactly; which players
+shared a draft can't be recovered from a summary, so imported drafts are excluded from PAIR exposure until you
+draft again. Re-importing replaces the previous import and never touches drafts recorded live.
+<span id="impStatus"></span></small>
+<input id="expFile" type="file" accept=".csv">
+
+<label>Slate diagnostics</label>
+<small>What the tool last saw in a draft room, and any stale-pool recoveries. Shown here because opening
+DevTools on a draft narrows the page past Underdog's desktop breakpoint and hides the room.
+<span id="diagStatus"></span></small>
+<div><button id="copyDiag" type="button">Copy diagnostics</button></div>
+<pre id="slatediag" style="white-space:pre-wrap;word-break:break-all;background:#f6f6f6;padding:8px;border-radius:4px;max-height:260px;overflow:auto"></pre>
+
+<div><button id="save">Save</button><span id="status"></span></div>
+
+<script src="schedule.js"></script>
+<script src="parser.js"></script>
+<script src="options.js"></script></body></html>
